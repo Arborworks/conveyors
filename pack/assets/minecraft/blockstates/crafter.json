@@ -1,0 +1,34 @@
+{
+  "variants": {
+    "crafting=true,orientation=north_up,triggered=false": {
+      "model": "conveyors:block/inserter"
+    },
+    "crafting=true,orientation=north_up,triggered=true": {
+      "model": "conveyors:block/inserter"
+    },
+    "crafting=true,orientation=east_up,triggered=false": {
+      "model": "conveyors:block/inserter",
+      "y": 90
+    },
+    "crafting=true,orientation=east_up,triggered=true": {
+      "model": "conveyors:block/inserter",
+      "y": 90
+    },
+    "crafting=true,orientation=south_up,triggered=false": {
+      "model": "conveyors:block/inserter",
+      "y": 180
+    },
+    "crafting=true,orientation=south_up,triggered=true": {
+      "model": "conveyors:block/inserter",
+      "y": 180
+    },
+    "crafting=true,orientation=west_up,triggered=false": {
+      "model": "conveyors:block/inserter",
+      "y": 270
+    },
+    "crafting=true,orientation=west_up,triggered=true": {
+      "model": "conveyors:block/inserter",
+      "y": 270
+    }
+  }
+}
