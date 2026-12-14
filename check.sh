@@ -21,7 +21,7 @@ step() { printf '\n== %s\n' "$*"; }
 
 step "resource pack (procedural CC0 textures, pack/ -> build/conveyors-pack.zip)"
 mkdir -p build
-python3 -I scripts/build_pack.py build/conveyors-pack.zip
+"${PYTHON:-python3}" -I scripts/build_pack.py build/conveyors-pack.zip
 
 step "build conveyors.jar (against $ARBOR_REPO) and the arbor agent"
 ./gradlew --console=plain -q -ParborRepo="$ARBOR_REPO" jar
