@@ -128,9 +128,6 @@ final class Engine {
         for (Map<Long, Index.Chunk> chunks : index.dimensions().values()) {
             for (Index.Chunk c : new ArrayList<>(chunks.values())) {
                 boolean now = server.isLoaded(at(c.dimension, c.cx * 16 + 8, 64, c.cz * 16 + 8));
-                if (now && (!c.loaded || tickNo - c.verifiedAt >= cfg.verifyPeriodTicks)) {
-                    verify(server, c);
-                }
                 c.loaded = now;
                 if (now) {
                     active.add(c);
@@ -142,29 +139,8 @@ final class Engine {
         }
     }
 
-    /** Drops the records whose stand-in block is gone or changed, and turns the vanilla drop of one into the mod item. */
-    private void verify(Server server, Index.Chunk c) {
-        c.verifiedAt = tickNo;
-        List<Index.Entry> stale = new ArrayList<>();
-        for (Index.Entry e : c.entries.values()) {
-            var state = server.blockState(at(c.dimension, e.x + 0.5, e.y + 0.5, e.z + 0.5));
-            if (state.isPresent() && !e.kind.matches(state.get(), e.dir)) {
-                stale.add(e);
-            }
-        }
-        for (Index.Entry e : stale) {
-            index.remove(c.dimension, e.x, e.y, e.z);
-            log.info("record at " + c.dimension + " " + e.x + ", " + e.y + ", " + e.z + " (" + e.kind.name
-                    + ") dropped: the block is not the stand-in any more");
-            recoverDrop(server, c.dimension, e);
-        }
-        if (!stale.isEmpty()) {
-            c.dirty = true;
-        }
-    }
-
-    /** A belt that was washed away or pushed leaves the plain stand-in item: swap one such fresh drop for the mod item. */
-    private void recoverDrop(Server server, String dimension, Index.Entry e) {
+    /** A belt that was washed away or pushed leaves (Arbor dropped its record, see ConveyorsMod.stale) the plain stand-in item: swap one such fresh drop for the mod item. */
+    void recoverDrop(Server server, String dimension, Index.Entry e) {
         for (EntityHandle d : server.entitiesInBox(dimension, e.x - 1.5, e.y - 1, e.z - 1.5, e.x + 2.5, e.y + 2, e.z + 2.5)) {
             if (!d.typeId().equals("minecraft:item")) {
                 continue;
