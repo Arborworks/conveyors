@@ -53,8 +53,15 @@ public final class ConveyorsMod implements ArborMod {
         if (context.side() != dev.danielstephenson.arbor.api.Side.SERVER) {
             return;
         }
-        int bad = index.load(context.serverData().get(RECORDS_KEY, ""));
+        String text = context.serverData().get(RECORDS_KEY, "");
+        int bad = index.load(text);
         context.logger().info("identity records: " + index.size() + " belt/inserter position(s) read" + (bad > 0 ? ", " + bad + " bad line(s) skipped" : ""));
+        if (bad > 0) {
+            // The next save rewrites the records with only the good lines: keep the original so nothing is lost for good.
+            String keep = RECORDS_KEY + ".bad-" + System.currentTimeMillis();
+            context.serverData().set(keep, text);
+            context.logger().warn("kept the unreadable records as server data key " + keep);
+        }
         context.events().onTick(engine::tick);
         context.events().onWorldSaved(w -> save());
         context.events().onServerStopping(s -> save());
@@ -128,17 +135,32 @@ public final class ConveyorsMod implements ArborMod {
         if (e == null) {
             return;
         }
-        ev.cancel();   // the mod removes it itself, so the plain stand-in is never dropped
-        removeBlock(ev.dimension(), e);
+        if (!removeBlock(ev.dimension(), e)) {
+            return;   // a stale record (the stand-in was replaced): the record is gone, the vanilla break goes ahead
+        }
+        ev.cancel();   // the mod removed it itself, so the plain stand-in is never dropped
         if (!ev.player().creative() || cfg.dropInCreative) {
             items.get(e.kind).drop(new Location(ev.dimension(), p.x() + 0.5, p.y() + 0.3, p.z() + 0.5, 0f, 0f), 1);
         }
         ctx.logger().info(ev.player().name() + " broke " + e.kind.name + " at " + ev.dimension() + " " + p);
     }
 
-    private void removeBlock(String dim, Index.Entry e) {
-        ctx.server().setBlockState(centre(dim, e.x, e.y, e.z), "minecraft:air", false);
+    /**
+     * Clears the stand-in and the record. Only the mod's own stand-in is turned into air: if the block there is
+     * something else now (an explosion or piston took the belt and a chest was put there before the next verify),
+     * only the stale record is dropped and the block is left alone. Returns whether the stand-in was removed.
+     */
+    private boolean removeBlock(String dim, Index.Entry e) {
+        Location at = centre(dim, e.x, e.y, e.z);
+        java.util.Optional<String> state = ctx.server().blockState(at);
         index.remove(dim, e.x, e.y, e.z);
+        if (state.isEmpty() || !e.kind.matches(state.get(), e.dir)) {
+            ctx.logger().info("record at " + dim + " " + e.x + ", " + e.y + ", " + e.z + " (" + e.kind.name
+                    + ") dropped: the block is not the stand-in any more, left as it is");
+            return false;
+        }
+        ctx.server().setBlockState(at, "minecraft:air", false);
+        return true;
     }
 
     private void onInteract(dev.danielstephenson.arbor.api.BlockInteractEvent ev) {
@@ -295,7 +317,10 @@ public final class ConveyorsMod implements ArborMod {
             s.reply("No belt or inserter there");
             return;
         }
-        removeBlock(dim, e);
-        s.reply("Removed the " + e.kind.name + " (no item dropped)");
+        if (removeBlock(dim, e)) {
+            s.reply("Removed the " + e.kind.name + " (no item dropped)");
+        } else {
+            s.reply("The block there is not a " + e.kind.name + " any more; dropped the old record and left the block alone");
+        }
     }
 }
