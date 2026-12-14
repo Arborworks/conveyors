@@ -265,6 +265,21 @@ python3 -I -c "
 import re;t=open('pos.txt').read();x=float(re.findall(r'(-?[0-9.]+)d',t)[0]);import sys;sys.exit(0 if x>7.0 else 1)" || { echo "the item did not move after the restart" >&2; exit 1; }
 echo "proof: after a restart the records were read again ($BELTS_AGAIN) and a new item moved along the belts"
 c "kill @e[type=item]"
+# ---------------------------------------------------------------- 4b. a crash: SIGKILL, no save, no stopping hooks
+sleep 2
+kill -9 "$PID"; wait "$PID" 2>/dev/null || true; exec 3>&-; rm -f console.in; PID=""
+echo "proof (setup): the server was killed with SIGKILL (no save, no server_stopping)"
+start_server console2b.log
+wait_for 'Done (' 240
+BELTS_CRASH=$(grep -o 'identity records: [0-9]* belt/inserter position' console2b.log | grep -o '[0-9]*' | head -1)
+[ "${BELTS_CRASH:-0}" -ge 640 ] || { echo "records were lost by the crash: ${BELTS_CRASH:-none}" >&2; exit 1; }
+if grep -E '\[(WARN|ERROR)\]' console2b.log | grep -iE 'arbor|conveyor|virtual|record' | grep -v 'Missing data pack arbor/conveyors'; then
+  echo "a warning about the records after the crash" >&2; exit 1
+fi
+c "forceload add 0 0 31 31"
+sleep 3
+ask "execute if block 7 -60 20 minecraft:crimson_button run say BELT-STILL-HERE" 'BELT-STILL-HERE' 10
+echo "proof: after a SIGKILL the next start read all $BELTS_CRASH records again with no warning; the belts are in place"
 stop_server
 
 # ---------------------------------------------------------------- 5. the mod removed: the plain game, same world
