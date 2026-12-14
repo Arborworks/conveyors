@@ -69,11 +69,11 @@ Commands (`/conveyors`):
 | `keep-items-alive` | true | items on belts do not despawn (their despawn timer is pushed out every second) |
 | `drop-in-creative` | false | creative players get the item back too when they break a belt (off, as in vanilla; the check turns it on) |
 | `stats-log-seconds` | 0 | print a tick-time line every n seconds |
-| `verify-period-ticks` | 100 | how often a chunk's records are compared with the world |
+| `verify-period-ticks` | 100 | how old a vanilla stand-in drop may be to be swapped for the mod item after Arbor drops a stale record (Arbor itself judges every record within about 100 ticks) |
 
 ## How it works, and why saves stay vanilla
 
-Belts and inserters are **virtual blocks** (Arbor's design A0): the world holds an ordinary vanilla block state and the mod keeps its own record of which positions are belts or inserters, in `arbor-data/conveyors/` beside the world (never inside it). The stand-ins were picked so that nothing a player normally builds is mistaken for one, and so the resource pack can restyle them without touching vanilla blocks:
+Belts and inserters are **virtual blocks** (Arbor's design A0): the world holds an ordinary vanilla block state and Arbor keeps the identity record of which positions are belts or inserters (Arbor's `Content.virtualBlock`, [Virtual blocks](https://github.com/Arborworks/arbor/blob/main/docs/hooks.md)), in `arbor-data/conveyors/blocks/` beside the world (never inside it), written atomically within about a second of a change and checked against the world: a record whose block was changed by anything else is dropped, never applied. The stand-ins were picked so that nothing a player normally builds is mistaken for one, and so the resource pack can restyle them without touching vanilla blocks:
 
 * **Belts**: floor-mounted `crimson_button`, `warped_button` and `polished_blackstone_button` (`face=floor`, `facing` = the way items move). Nobody mounts these buttons on floors in normal play; a button has four facings, no collision (so a belt is flat and walkable and items rest on the floor beneath it), and a vanilla item the game itself knows how to place. The three materials are the three tiers.
 * **Inserters**: `crafter[crafting=true,orientation=<way>_up]`. In vanilla `crafting=true` is a six-tick pulse and never a resting state, so no crafter in the wild is mistaken for an inserter, and the crafter is a normal, survival-placeable block.
@@ -81,6 +81,10 @@ Belts and inserters are **virtual blocks** (Arbor's design A0): the world holds 
 The pack only overrides those variants (`face=floor,facing=*` on the three buttons, `crafting=true` on the crafter); every other button and crafter keeps its vanilla model.
 
 If the mod is removed, the buttons and crafters stay as plain blocks and the item stacks keep their vanilla stand-in item with a `custom_data` tag. Nothing non-vanilla is written to chunks or items. If a record and the world disagree (a belt washed away, pushed by a piston, a restored backup) the record is dropped, not applied, and when the stand-in item dropped, it is swapped for the mod item.
+
+## Moving from earlier builds
+
+Before Arbor's virtual blocks this mod kept its own `blocks.v1` records in `arbor-data/conveyors/server.properties`. On the first start with Arbor 0.8.0 they are adopted into Arbor's records (`migrated N record(s)` in the log); Arbor then judges each one when its chunk loads, so belts that were already gone are dropped, not applied. The old text is never deleted: it stays under `blocks.v1`, and `blocks.v1.migrated` marks that the move was saved. `scripts/run-migration-test.sh` proves it on a world made by the previous build (belts and inserters kept, two stale records dropped, the blocks they pointed at left alone).
 
 ## Performance
 
@@ -125,6 +129,10 @@ All taken with the real 26.3 client with the pack, headless (`scripts/client-ste
 
 ![overview](docs/media/belts-overview.png)
 
+**Virtual blocks**: belts of three tiers placed by the mod on Arbor's virtual blocks (the world holds only buttons; `scripts/client-steps-vblocks.sh`):
+
+![belts as virtual blocks](docs/media/belts-virtual-blocks.png)
+
 **Crafting**: the ingredients for the recipes in the table above, in a survival inventory at a crafting table:
 
 ![crafting table](docs/media/crafting-table-ingredients.png)
@@ -142,7 +150,7 @@ All taken with the real 26.3 client with the pack, headless (`scripts/client-ste
 * **Recipes cannot require a mod item** (Arbor limit): tiers do not upgrade from each other. A plain stand-in item (a crimson button) can not be turned into a belt either, because the mod item is distinguished by its `custom_data`.
 * **A belt that is destroyed without a player** (water, piston, explosion) drops the plain stand-in button; within `verify-period-ticks` the mod notices, removes the record and swaps one fresh stand-in drop next to it for the mod item. A hopper or a player that grabs the button first keeps a plain button.
 * **Inserters:** one item per swing; container to container is not supported (the item needs a belt on one side); the crafter underneath accepts hoppers and redstone like any crafter (a hopper pointing into an inserter fills its hidden crafter inventory, which drops when the inserter breaks).
-* **Records are saved when the world is saved.** After a crash between the game's save and the mod's, recent belts revert to plain buttons (the world stays valid, the mod items are not returned).
+* **Records are written about a second after a change** (atomic files, kill -9 safe). After a crash that loses recent chunks, the records of the lost blocks are dropped when their chunk loads; a crash that loses a record but keeps the block leaves a plain button (the world stays valid, the mod items are not returned).
 * **Survival digging is not covered by the check:** the scripted client cannot dig in survival, so the check proves the item drop with `drop-in-creative=true`, which runs the same code.
 * Vanilla clients without the resource pack see buttons and crafters. Belts under a pack look right only if the client accepts the server's pack.
 

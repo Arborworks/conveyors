@@ -2,8 +2,7 @@
 #   ARBOR_HELLO=0 ARBOR_PACK_ZIP=build/conveyors-pack.zip ARBOR_SERVER_MODS=build/libs/conveyors.jar \
 #   ARBOR_CLIENT_STEPS=scripts/client-steps-vblocks.sh ARBOR_SHOTS=<folder> <arbor>/scripts/run-test-client.sh
 c() { echo "$*" >&3; }
-wait_client 'joined a world or server' 60
-sleep 14
+sleep 4
 c "op ArborDev"; c "gamemode creative ArborDev"; c "time set noon"; c "weather clear"
 c "conveyors line belt 2 -60 2 east 6"; c "conveyors line fast_belt 2 -60 4 east 6"; c "conveyors line express_belt 2 -60 6 east 6"
 c "clear ArborDev"

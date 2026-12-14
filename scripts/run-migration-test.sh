@@ -31,6 +31,7 @@ rm -f mods/*.jar; cp "$CONVEYORS_OLD_JAR" mods/conveyors.jar
 start_server console1.log
 wait_for 'identity records: 0 belt/inserter position(s) read' 60
 wait_for 'Done (' 240
+c "forceload add 0 0 31 31"; sleep 4   # nobody is online: keep the chunks loaded
 ask "conveyors line belt 5 -60 10 east 10" "Placed 10 of 10" 10
 ask "conveyors line express_belt 5 -60 14 east 4" "Placed 4 of 4" 10
 ask "conveyors place inserter 5 -60 20 south" "Placed 1 of 1" 10
@@ -46,6 +47,7 @@ echo "== 2. plain game: one belt removed, one replaced"
 rm -f mods/*.jar
 start_server_vanilla console2.log
 wait_for 'Done (' 240
+sleep 4   # the forceloaded chunks load with the world
 c "setblock 7 -60 10 minecraft:air"; c "setblock 9 -60 10 minecraft:stone"
 c "save-all flush"; wait_for 'Saved the game' 60
 stop_server
@@ -61,7 +63,7 @@ for _ in $(seq 1 30); do [ "$(grep -c 'dropped: the world holds' console3.log)" 
 [ "$(grep -c 'dropped: the world holds' console3.log)" = 2 ] || { echo "expected exactly 2 stale records" >&2; grep 'virtual block' console3.log; exit 1; }
 grep 'dropped: the world holds' console3.log
 ask "execute if block 9 -60 10 minecraft:stone run say STONE-KEPT" 'STONE-KEPT' 10
-ask "conveyors stats" "Conveyors: $((OLD - 2)) belt" 10 || true
+ask "conveyors stats" "Conveyors: $((OLD - 3)) belt(s), 1 inserter(s)" 10
 since 0 | grep 'Conveyors: ' | tail -1
 c "summon item 5.5 -60 10.5 {Item:{id:\"minecraft:cobblestone\",count:1},PickupDelay:32767s}"
 sleep 3
