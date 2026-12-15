@@ -97,6 +97,31 @@ Belts cost nothing in unloaded chunks and almost nothing in chunks without items
 
 (`stats-log-seconds=5` prints these lines; `/conveyors stats` shows them live.) A tick is 50 ms. The cost is dominated by the reflective entity reads (about 12 microseconds per item).
 
+## The Arbor Foundry (demo)
+
+![The Arbor Foundry: ore chests, inserters, belts and furnaces feeding an express collector that climbs onto a bridge](docs/media/foundry.webp)
+
+A demonstration factory built only with this mod and vanilla blocks, filmed with an unmodified 26.3 client and the
+resource pack (a 57-second flyover, real time):
+
+* **Smelters**: three rows (raw iron, gold, copper) of ore chest -> inserter -> amber belt -> inserter -> furnace ->
+  inserter -> crimson belt, side-loading onto
+* **the Collector**: a cobalt express belt that turns a corner, climbs two steps onto a stone bridge, drops off the end
+  and fills the Vault through an inserter;
+* **Belt tiers**: 1.5, 3 and 4.5 blocks per second side by side, items released together;
+* **Pig Express**: a fenced ring of belts carrying pigs round and round.
+
+| | |
+|-|-|
+| ![Smelters](docs/media/foundry-smelters.png) | ![The climb](docs/media/foundry-climb.png) |
+| ![Belt tiers](docs/media/foundry-race.png) | ![Pig Express](docs/media/foundry-pigs.png) |
+
+Play it yourself: `JAVA_HOME=<JDK 25> MC_SERVER_JAR=<official 26.3 server jar> ARBOR_SERVER_DIR=<folder with your accepted eula.txt> scripts/run-demo-server.sh`
+starts a local server (127.0.0.1, offline mode) with Arbor, this mod and
+the pack, builds the foundry and gives you its console; join `localhost:25800` with a vanilla 26.3 client. The builder
+alone is `scripts/demo-foundry.sh` (`--print` lists the console commands). The media is made with
+`scripts/client-steps-demo.sh` (Arbor's real-client harness) and `scripts/make-demo-video.sh`.
+
 ## Screenshots
 
 All taken with the real 26.3 client with the pack, headless (`scripts/client-steps-shots.sh`, `scripts/client-steps-ui.sh`).
