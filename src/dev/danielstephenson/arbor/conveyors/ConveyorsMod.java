@@ -13,6 +13,9 @@ import dev.danielstephenson.arbor.api.ModContext;
 import dev.danielstephenson.arbor.api.Player;
 import dev.danielstephenson.arbor.api.RecipeSpec;
 import dev.danielstephenson.arbor.api.Server;
+import dev.danielstephenson.arbor.api.VirtualBlock;
+import dev.danielstephenson.arbor.api.VirtualBlockRecord;
+import dev.danielstephenson.arbor.api.VirtualBlockSpec;
 import java.util.EnumMap;
 import java.util.Locale;
 import java.util.Map;
@@ -22,13 +25,17 @@ import java.util.Map;
  * holds vanilla stand-in blocks, the mod keeps the identity records beside the world (see {@link Kind}).
  */
 public final class ConveyorsMod implements ArborMod {
-    private static final String RECORDS_KEY = "blocks.v1";
+    /** Where this mod kept its own records before it moved to Arbor's virtual blocks (tab separated lines). */
+    private static final String LEGACY_KEY = "blocks.v1";
+    private static final String MIGRATED_KEY = "blocks.v1.migrated";
 
     private ModContext ctx;
     private Index index;
     private Engine engine;
     private Config cfg;
     private final Map<Kind, ItemHandle> items = new EnumMap<>(Kind.class);
+    private final Map<Kind, VirtualBlock> blocks = new EnumMap<>(Kind.class);
+    private String legacyText;
 
     @Override
     public String id() {
@@ -53,21 +60,21 @@ public final class ConveyorsMod implements ArborMod {
         if (context.side() != dev.danielstephenson.arbor.api.Side.SERVER) {
             return;
         }
-        String text = context.serverData().get(RECORDS_KEY, "");
-        int bad = index.load(text);
-        context.logger().info("identity records: " + index.size() + " belt/inserter position(s) read" + (bad > 0 ? ", " + bad + " bad line(s) skipped" : ""));
-        if (bad > 0) {
-            // The next save rewrites the records with only the good lines: keep the original so nothing is lost for good.
-            String keep = RECORDS_KEY + ".bad-" + System.currentTimeMillis();
-            context.serverData().set(keep, text);
-            context.logger().warn("kept the unreadable records as server data key " + keep);
+        for (Kind k : Kind.values()) {
+            blocks.put(k, defineBlock(content, k));
         }
+        migrateLegacyRecords();
+        for (VirtualBlockRecord r : content.virtualBlockRecords()) {
+            Kind k = Kind.byItemId(r.id());
+            Dir d = Kind.dirOf(r.state());
+            if (k != null && d != null) {
+                index.put(r.dimension(), r.x(), r.y(), r.z(), k, d);
+            }
+        }
+        context.logger().info("identity records: " + index.size() + " belt/inserter position(s) read");
         context.events().onTick(engine::tick);
-        context.events().onWorldSaved(w -> save());
-        context.events().onServerStopping(s -> save());
-        context.events().onBeforeBlockPlace(this::onPlace);
-        context.events().onBeforeBlockBreak(this::onBreak);
-        context.events().onBeforeBlockInteract(this::onInteract);
+        context.events().onWorldSaved(w -> finishMigration());
+        context.events().onServerStopping(s -> finishMigration());
         registerCommands();
     }
 
@@ -82,10 +89,79 @@ public final class ConveyorsMod implements ArborMod {
                 .key('I', "minecraft:iron_ingot").key('R', "minecraft:redstone"));
     }
 
-    private void save() {
-        if (index.saveNeeded) {
-            ctx.serverData().set(RECORDS_KEY, index.serialize());
-            index.saveNeeded = false;
+    /**
+     * One virtual block per kind (design A0): the stand-in state, the item that places it and is dropped, and the handlers.
+     * Arbor keeps the identity records and judges them against the world; the index here only follows them.
+     */
+    private VirtualBlock defineBlock(Content content, Kind k) {
+        VirtualBlockSpec spec = VirtualBlockSpec.stand(k.standInBlock).name(k.displayName).item(k.itemId)
+                .dropInCreative(cfg.dropInCreative).ignoring("powered", "triggered");
+        return content.virtualBlock(k.itemId, spec)
+                .onPlace(ev -> {
+                    if (k.belt && !ev.state().contains("face=floor")) {
+                        ev.player().sendActionBar("Belts go on the floor");   // a button put on a wall or ceiling: take it back
+                        return null;
+                    }
+                    return k.state(Dir.fromYaw(ev.yaw()));
+                })
+                .onPlaced(r -> {
+                    Dir d = Kind.dirOf(r.state());
+                    index.put(r.dimension(), r.x(), r.y(), r.z(), k, d == null ? Dir.NORTH : d);
+                })
+                .onBreak(ev -> index.remove(ev.dimension(), ev.pos().x(), ev.pos().y(), ev.pos().z()))
+                .onUse(this::onUse)
+                .onStale(r -> {
+                    Index.Entry e = index.get(r.dimension(), r.x(), r.y(), r.z());
+                    if (e != null) {
+                        index.remove(r.dimension(), r.x(), r.y(), r.z());
+                        engine.recoverDrop(ctx.server(), r.dimension(), e);
+                    }
+                });
+    }
+
+    /**
+     * Moves the records this mod kept itself before Arbor 0.8.0 virtual blocks (server data {@code blocks.v1}, one tab
+     * separated line per belt or inserter: dimension, x, y, z, kind, direction) into Arbor's records. The old text is
+     * never deleted: once Arbor has saved the new records (world save or stop) it is copied to {@code blocks.v1.migrated}
+     * and left under its old key too. Adopted records are judged by Arbor when their chunk loads, so a belt that was
+     * already gone is dropped there, not here.
+     */
+    private void migrateLegacyRecords() {
+        legacyText = null;
+        String text = ctx.serverData().get(LEGACY_KEY, "");
+        if (text.isBlank() || ctx.serverData().get(MIGRATED_KEY).isPresent()) {
+            return;
+        }
+        int moved = 0;
+        int bad = 0;
+        for (String line : text.split("\n")) {
+            if (line.isBlank()) {
+                continue;
+            }
+            String[] f = line.split("\t");
+            Kind kind = f.length == 6 ? Kind.byName(f[4]) : null;
+            Dir dir = f.length == 6 ? Dir.byId(f[5]) : null;
+            try {
+                if (kind == null || dir == null) {
+                    bad++;
+                    continue;
+                }
+                blocks.get(kind).adopt(centre(f[0], Integer.parseInt(f[1]), Integer.parseInt(f[2]), Integer.parseInt(f[3])), kind.state(dir));
+                moved++;
+            } catch (RuntimeException e) {
+                bad++;
+            }
+        }
+        legacyText = text;
+        ctx.logger().info("migrated " + moved + " record(s) from the old conveyors records into Arbor's virtual blocks"
+                + (bad > 0 ? ", " + bad + " bad line(s) skipped (the old text is kept)" : ""));
+    }
+
+    /** Called after Arbor's own save (it registered first): only now is the old text marked as migrated. */
+    private void finishMigration() {
+        if (legacyText != null) {
+            ctx.serverData().set(MIGRATED_KEY, legacyText);
+            legacyText = null;
         }
     }
 
@@ -93,80 +169,14 @@ public final class ConveyorsMod implements ArborMod {
         return new Location(dimension, x + 0.5, y + 0.5, z + 0.5, 0f, 0f);
     }
 
-    // ---- placing: the game places the stand-in; one tick later the mod sets the exact state and the record ----
+    // ---- use: placing and breaking are Arbor's (see defineBlock) ----
 
-    private void onPlace(dev.danielstephenson.arbor.api.CancellableBlockEvent ev) {
-        Player player = ev.player();
-        ItemView held = player.heldItem();
-        Kind kind = held.arborId().map(Kind::byItemId).orElse(null);
-        if (kind == null) {
-            return;
+    private void onUse(dev.danielstephenson.arbor.api.VirtualBlockUse ev) {
+        if (ev.player().sneaking()) {
+            return;   // sneak-click builds against it
         }
-        String dim = ev.dimension();
-        BlockPos pos = ev.pos();
-        Dir dir = Dir.fromYaw(player.location().yaw());
-        ctx.scheduler().runLater(0, () -> finishPlace(player, kind, dim, pos, dir));
-    }
-
-    private void finishPlace(Player player, Kind kind, String dim, BlockPos pos, Dir dir) {
-        Server server = ctx.server();
-        Location at = centre(dim, pos.x(), pos.y(), pos.z());
-        String state = server.blockState(at).orElse("");
-        if (!state.startsWith(kind.standInBlock + "[") || index.get(dim, pos.x(), pos.y(), pos.z()) != null) {
-            return;   // the game did not place it (refused or cancelled), or this spot is a belt already
-        }
-        if (kind.belt && !state.contains("face=floor")) {
-            // a button put on a wall or ceiling: belts only lie on floors; take it back
-            server.setBlockState(at, "minecraft:air", false);
-            if (!player.creative()) {
-                items.get(kind).give(player, 1);
-            }
-            player.sendActionBar("Belts go on the floor");
-            return;
-        }
-        server.setBlockState(at, kind.state(dir), false);
-        index.put(dim, pos.x(), pos.y(), pos.z(), kind, dir);
-        ctx.logger().info(player.name() + " placed " + kind.name + " facing " + dir.id + " at " + dim + " " + pos);
-    }
-
-    private void onBreak(dev.danielstephenson.arbor.api.CancellableBlockEvent ev) {
-        BlockPos p = ev.pos();
-        Index.Entry e = index.get(ev.dimension(), p.x(), p.y(), p.z());
+        Index.Entry e = index.get(ev.dimension(), ev.pos().x(), ev.pos().y(), ev.pos().z());
         if (e == null) {
-            return;
-        }
-        if (!removeBlock(ev.dimension(), e)) {
-            return;   // a stale record (the stand-in was replaced): the record is gone, the vanilla break goes ahead
-        }
-        ev.cancel();   // the mod removed it itself, so the plain stand-in is never dropped
-        if (!ev.player().creative() || cfg.dropInCreative) {
-            items.get(e.kind).drop(new Location(ev.dimension(), p.x() + 0.5, p.y() + 0.3, p.z() + 0.5, 0f, 0f), 1);
-        }
-        ctx.logger().info(ev.player().name() + " broke " + e.kind.name + " at " + ev.dimension() + " " + p);
-    }
-
-    /**
-     * Clears the stand-in and the record. Only the mod's own stand-in is turned into air: if the block there is
-     * something else now (an explosion or piston took the belt and a chest was put there before the next verify),
-     * only the stale record is dropped and the block is left alone. Returns whether the stand-in was removed.
-     */
-    private boolean removeBlock(String dim, Index.Entry e) {
-        Location at = centre(dim, e.x, e.y, e.z);
-        java.util.Optional<String> state = ctx.server().blockState(at);
-        index.remove(dim, e.x, e.y, e.z);
-        if (state.isEmpty() || !e.kind.matches(state.get(), e.dir)) {
-            ctx.logger().info("record at " + dim + " " + e.x + ", " + e.y + ", " + e.z + " (" + e.kind.name
-                    + ") dropped: the block is not the stand-in any more, left as it is");
-            return false;
-        }
-        ctx.server().setBlockState(at, "minecraft:air", false);
-        return true;
-    }
-
-    private void onInteract(dev.danielstephenson.arbor.api.BlockInteractEvent ev) {
-        BlockPos p = ev.pos();
-        Index.Entry e = index.get(ev.dimension(), p.x(), p.y(), p.z());
-        if (e == null || ev.player().sneaking()) {
             return;
         }
         ev.cancel();   // no button press, no crafter screen, no repeater-style tweaking
@@ -294,7 +304,7 @@ public final class ConveyorsMod implements ArborMod {
         for (int i = 0; i < length; i++) {
             int px = x + dir.dx * i;
             int pz = z + dir.dz * i;
-            if (index.get(dim, px, y, pz) == null && ctx.server().setBlockState(centre(dim, px, y, pz), kind.state(dir), true)) {
+            if (index.get(dim, px, y, pz) == null && blocks.get(kind).place(centre(dim, px, y, pz), kind.state(dir), true)) {
                 index.put(dim, px, y, pz, kind, dir);
                 placed++;
             }
@@ -317,10 +327,14 @@ public final class ConveyorsMod implements ArborMod {
             s.reply("No belt or inserter there");
             return;
         }
-        if (removeBlock(dim, e)) {
-            s.reply("Removed the " + e.kind.name + " (no item dropped)");
-        } else {
-            s.reply("The block there is not a " + e.kind.name + " any more; dropped the old record and left the block alone");
+        VirtualBlock vb = blocks.get(e.kind);
+        Location at = centre(dim, e.x, e.y, e.z);
+        boolean valid = vb.isAt(at);   // a stale record is dropped by this look and left alone below
+        if (valid) {
+            vb.remove(at, true);
         }
+        index.remove(dim, e.x, e.y, e.z);
+        s.reply(valid ? "Removed the " + e.kind.name + " (no item dropped)"
+                : "The block there is not a " + e.kind.name + " any more; dropped the old record and left the block alone");
     }
 }

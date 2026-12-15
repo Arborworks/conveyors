@@ -59,6 +59,12 @@ enum Kind {
                 : props.contains(",crafting=true,") && props.contains(",orientation=" + dir.id + "_up,");
     }
 
+    /** The direction in a stand-in state string ({@code facing=} for belts, {@code orientation=<way>_up} for inserters). */
+    static Dir dirOf(String state) {
+        var m = java.util.regex.Pattern.compile("[\\[,](?:facing|orientation)=(north|east|south|west)").matcher(state);
+        return m.find() ? Dir.byId(m.group(1)) : null;
+    }
+
     static Kind byName(String name) {
         for (Kind k : values()) {
             if (k.name.equals(name)) {

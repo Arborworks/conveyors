@@ -99,22 +99,22 @@ echo "proof: the four conveyors recipes exist (recipe give accepted them) and th
 c "item replace entity ConvBot hotbar.0 with minecraft:air"
 ask "conveyors give belt 3 ConvBot" "Gave 3" 10
 cue useon 2 -1 0
-wait_for 'ConvBot placed belt facing south at minecraft:overworld 2, -60, 0' 20
+wait_for 'ConvBot placed conveyors:belt at minecraft:overworld 2, -60, 0' 20
 ask "execute if block 2 -60 0 minecraft:crimson_button[face=floor,facing=south] run say STATE-BELT-OK" 'STATE-BELT-OK' 10
 c "clear ConvBot"
 ask "conveyors give fast_belt 1 ConvBot" "Gave 1" 10
 cue useon 3 -1 0
-wait_for 'placed fast_belt facing south at minecraft:overworld 3, -60, 0' 20
+wait_for 'ConvBot placed conveyors:fast_belt at minecraft:overworld 3, -60, 0' 20
 ask "execute if block 3 -60 0 minecraft:warped_button[face=floor,facing=south] run say STATE-FAST-OK" 'STATE-FAST-OK' 10
 c "clear ConvBot"
 ask "conveyors give express_belt 1 ConvBot" "Gave 1" 10
 cue useon 4 -1 0
-wait_for 'placed express_belt facing south at minecraft:overworld 4, -60, 0' 20
+wait_for 'ConvBot placed conveyors:express_belt at minecraft:overworld 4, -60, 0' 20
 ask "execute if block 4 -60 0 minecraft:polished_blackstone_button[face=floor,facing=south] run say STATE-EXPRESS-OK" 'STATE-EXPRESS-OK' 10
 c "clear ConvBot"
 ask "conveyors give inserter 1 ConvBot" "Gave 1" 10
 cue useon 5 -1 0
-wait_for 'placed inserter facing south at minecraft:overworld 5, -60, 0' 20
+wait_for 'ConvBot placed conveyors:inserter at minecraft:overworld 5, -60, 0' 20
 ask "execute if block 5 -60 0 minecraft:crafter[crafting=true,orientation=south_up] run say STATE-INSERTER-OK" 'STATE-INSERTER-OK' 10
 c "clear ConvBot"
 echo "proof: belts of all three tiers and the inserter were placed by real use-item-on-block packets; the mod set the exact stand-in states and the records"
@@ -122,12 +122,12 @@ echo "proof: belts of all three tiers and the inserter were placed by real use-i
 # the mod item comes back when a belt or an inserter is broken, and the record is cleared. (The scripted client cannot
 # dig in survival, so the drop is proven with drop-in-creative=true, which runs the same code; plain creative drops nothing.)
 cue break 4 0 0   # 3.5 blocks from the bot, out of its pickup range
-wait_for 'ConvBot broke express_belt at minecraft:overworld 4, -60, 0' 20
+wait_for 'ConvBot broke conveyors:express_belt at minecraft:overworld 4, -60, 0' 20
 ask "execute if entity @e[type=item,nbt={Item:{id:\"minecraft:polished_blackstone_button\",components:{\"minecraft:custom_data\":{arbor_id:\"conveyors:express_belt\"}}}}] run say DROP-OK" 'DROP-OK' 10
 ask "execute if block 4 -60 0 minecraft:air run say AIR-OK" 'AIR-OK' 10
 c "kill @e[type=item]"
 cue break 5 0 0   # 4.5 blocks away
-wait_for 'ConvBot broke inserter at minecraft:overworld 5, -60, 0' 20
+wait_for 'ConvBot broke conveyors:inserter at minecraft:overworld 5, -60, 0' 20
 ask "execute if block 5 -60 0 minecraft:air run say AIR2-OK" 'AIR2-OK' 10
 ask "execute if entity @e[type=item,nbt={Item:{id:\"minecraft:crafter\",components:{\"minecraft:custom_data\":{arbor_id:\"conveyors:inserter\"}}}}] run say DROP2-OK" 'DROP2-OK' 10
 if since 0 | grep -q 'PLAIN-DROP'; then echo "a plain stand-in was dropped" >&2; exit 1; fi

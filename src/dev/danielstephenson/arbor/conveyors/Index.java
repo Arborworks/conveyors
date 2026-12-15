@@ -6,9 +6,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The identity records: which block positions are belts or inserters, per dimension and chunk. The world holds
- * only the vanilla stand-in blocks; this is the part Arbor leaves to the mod (saved in arbor-data/conveyors,
- * never in the world). Server thread only.
+ * The mod's in-memory view of its belts and inserters, per dimension and chunk, for the tick loop. The truth is
+ * Arbor's identity records (virtual blocks, saved in arbor-data/conveyors/blocks, never in the world); this index
+ * follows them (loaded at start, updated on place, break and stale). Server thread only.
  */
 final class Index {
     /** One record. */
@@ -85,7 +85,6 @@ final class Index {
 
     private final Map<String, Map<Long, Chunk>> dimensions = new HashMap<>();
     private int count;
-    boolean saveNeeded;
 
     static long chunkKey(int cx, int cz) {
         return ((long) cx << 32) | (cz & 0xFFFFFFFFL);
@@ -123,7 +122,6 @@ final class Index {
             count++;
         }
         c.dirty = true;
-        saveNeeded = true;
         return e;
     }
 
@@ -140,43 +138,9 @@ final class Index {
         }
         count--;
         c.dirty = true;
-        saveNeeded = true;
         if (c.entries.isEmpty()) {
             chunks.remove(ck);
         }
         return true;
-    }
-
-    /** One line per record: dimension, x, y, z, kind, direction (tab separated). */
-    String serialize() {
-        StringBuilder b = new StringBuilder();
-        dimensions.forEach((dim, chunks) -> chunks.values().forEach(c -> c.entries.values().forEach(e ->
-                b.append(dim).append('\t').append(e.x).append('\t').append(e.y).append('\t').append(e.z).append('\t')
-                        .append(e.kind.name).append('\t').append(e.dir.id).append('\n'))));
-        return b.toString();
-    }
-
-    /** Reads what {@link #serialize} wrote; returns how many lines were bad (skipped). */
-    int load(String text) {
-        int bad = 0;
-        for (String line : text.split("\n")) {
-            if (line.isBlank()) {
-                continue;
-            }
-            String[] f = line.split("\t");
-            try {
-                Kind kind = Kind.byName(f[4]);
-                Dir dir = Dir.byId(f[5]);
-                if (f.length != 6 || kind == null || dir == null) {
-                    bad++;
-                    continue;
-                }
-                put(f[0], Integer.parseInt(f[1]), Integer.parseInt(f[2]), Integer.parseInt(f[3]), kind, dir);
-            } catch (RuntimeException e) {
-                bad++;
-            }
-        }
-        saveNeeded = false;
-        return bad;
     }
 }
