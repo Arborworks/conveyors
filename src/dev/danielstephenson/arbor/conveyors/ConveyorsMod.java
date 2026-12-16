@@ -180,7 +180,7 @@ public final class ConveyorsMod implements ArborMod {
             return;
         }
         ev.cancel();   // no button press, no crafter screen, no repeater-style tweaking
-        if (ev.hand().equals("MAIN_HAND") && ev.player().heldItem().isEmpty()) {
+        if (ev.handType() == dev.danielstephenson.arbor.api.Hand.MAIN_HAND && ev.player().heldItem().isEmpty()) {
             ev.player().sendActionBar(e.kind.displayName + ", facing " + e.dir.id);
         }
     }
