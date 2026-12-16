@@ -34,6 +34,7 @@ final class Engine {
     private final List<Index.Chunk> active = new ArrayList<>();
     private int cursor;
     private long tickNo;
+    long failures;
 
     // statistics (see /conveyors stats)
     long totalNanos;
@@ -83,11 +84,21 @@ final class Engine {
             if (!c.hasBelts) {
                 continue;
             }
-            List<EntityHandle> found = server.entitiesInBox(c.dimension, c.minX - 0.1, c.minY - 0.2, c.minZ - 0.1,
-                    c.maxX + 1.1, c.maxY + 2.5, c.maxZ + 1.1);
+            List<EntityHandle> found;
+            try {
+                found = server.entitiesInBox(c.dimension, c.minX - 0.1, c.minY - 0.2, c.minZ - 0.1,
+                        c.maxX + 1.1, c.maxY + 2.5, c.maxZ + 1.1);
+            } catch (RuntimeException ex) {
+                failed(ex);
+                continue;
+            }
             examined += found.size();
             for (EntityHandle e : found) {
-                itemsThisTick += one(c.dimension, e);
+                try {
+                    itemsThisTick += one(c.dimension, e);
+                } catch (RuntimeException ex) {
+                    failed(ex);   // an entity that vanished or broke mid-read: the others still move
+                }
             }
             if (i == n - 1 || examined >= cfg.entityBudget) {
                 cursor = (cursor + i + 1) % n;
@@ -96,7 +107,11 @@ final class Engine {
         for (Index.Chunk c : active) {
             for (Index.Entry in : c.inserters) {
                 if ((tickNo + (in.x * 31L + in.z * 17L + in.y)) % cfg.inserterPeriodTicks == 0) {
-                    inserter(server, c.dimension, in);
+                    try {
+                        inserter(server, c.dimension, in);
+                    } catch (RuntimeException ex) {
+                        failed(ex);   // one broken inserter must not stop every inserter after it
+                    }
                 }
             }
         }
@@ -119,6 +134,13 @@ final class Engine {
             windowTicks = 0;
             windowItems = 0;
             maxNanos = 0;
+        }
+    }
+
+    /** A failure while handling one entity or inserter: counted, and logged the first time and then every 1000th. */
+    private void failed(RuntimeException ex) {
+        if (failures++ % 1000 == 0) {
+            log.warn("a belt or inserter step failed (" + failures + " so far, the rest of the tick went on): " + ex);
         }
     }
 
