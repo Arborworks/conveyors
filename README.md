@@ -12,7 +12,7 @@ Factorio-inspired conveyor belts and inserters for [Arbor](https://github.com/Ar
 
 ## Install
 
-1. Arbor 0.8.0 or later on the server (the conveyor API this mod needs is in Arbor's `feat/conveyor-api` pull request until 0.8.0 is released).
+1. Arbor 0.8.0 or later on the server.
 2. Put `conveyors.jar` in the server's `mods/` folder (build it with `./gradlew -ParborRepo=<arbor checkout> jar`, or `./check.sh`).
 3. Optional, recommended: the resource pack, so belts and inserters look like belts and inserters. Build it with `python3 scripts/build_pack.py conveyors-pack.zip` (needs Pillow), host the zip anywhere, and point `server.properties` at it:
 
@@ -80,7 +80,7 @@ Belts and inserters are **virtual blocks** (Arbor's design A0): the world holds 
 
 The pack only overrides those variants (`face=floor,facing=*` on the three buttons, `crafting=true` on the crafter); every other button and crafter keeps its vanilla model.
 
-If the mod is removed, the buttons and crafters stay as plain blocks and the item stacks keep their vanilla stand-in item with a `custom_data` tag. Nothing non-vanilla is written to chunks or items. If a record and the world disagree (a belt washed away, pushed by a piston, a restored backup) the record is dropped, not applied, and when the stand-in item dropped, it is swapped for the mod item.
+If the mod is removed, the buttons and crafters stay as plain blocks and the item stacks keep their vanilla stand-in item with a `custom_data` tag. Nothing non-vanilla is written to chunks or items. If a record and the world disagree (a belt washed away, replaced by a command, a restored backup) the record is dropped, not applied, and when the stand-in item dropped, it is swapped for the mod item.
 
 ## Moving from earlier builds
 
@@ -173,7 +173,7 @@ All taken with the real 26.3 client with the pack, headless (`scripts/client-ste
 * **One block of climb at a time,** and only straight up from the end of a belt (a belt must be on the block ahead and one up).
 * **Players are pushed, not carried:** the client owns a player's movement, so the push is a nudge and walking against a fast belt works.
 * **Recipes cannot require a mod item** (Arbor limit): tiers do not upgrade from each other. A plain stand-in item (a crimson button) can not be turned into a belt either, because the mod item is distinguished by its `custom_data`.
-* **A belt that is destroyed without a player** (water, piston, explosion) drops the plain stand-in button; within `verify-period-ticks` the mod notices, removes the record and swaps one fresh stand-in drop next to it for the mod item. A hopper or a player that grabs the button first keeps a plain button.
+* **A belt that is destroyed without a player** (washed away by water) drops the plain stand-in button; Arbor notices within about 100 ticks and drops the record, and the mod then swaps one fresh stand-in drop next to it (see `verify-period-ticks`) for the mod item. Pistons and explosions do not destroy belts or inserters: Arbor protects them. A hopper or a player that grabs the button first keeps a plain button.
 * **Inserters:** one item per swing; container to container is not supported (the item needs a belt on one side); the crafter underneath accepts hoppers and redstone like any crafter (a hopper pointing into an inserter fills its hidden crafter inventory, which drops when the inserter breaks).
 * **Records are written about a second after a change** (atomic files, kill -9 safe). After a crash that loses recent chunks, the records of the lost blocks are dropped when their chunk loads; a crash that loses a record but keeps the block leaves a plain button (the world stays valid, the mod items are not returned).
 * **Survival digging is not covered by the check:** the scripted client cannot dig in survival, so the check proves the item drop with `drop-in-creative=true`, which runs the same code.
@@ -185,7 +185,7 @@ All taken with the real 26.3 client with the pack, headless (`scripts/client-ste
 JAVA_HOME=<jdk 25> ./check.sh        # builds, then proves the mod on a real 26.3 server on a fresh temporary world
 ```
 
-`ARBOR_REPO` points at an Arbor checkout (default `../arbor`, else `../mc-arbor`). The check proves: the recipes exist; belts of three tiers and the inserter are placed by real use-item-on-block packets; breaking returns the mod items; an item travels a line, a corner and a side-load in the expected time; chest to belt to chest moves 35 items with the total unchanged in motion (three same-tick snapshots) and a named item arriving with its component; a full chest takes nothing; a furnace gives output and takes input and fuel; 689 belts with 165 items circulate for 20+ seconds with the item total constant; a restart reads the records back; and with the mod removed the plain game loads the world without a warning.
+`ARBOR_REPO` points at an Arbor checkout (default `../arbor`, else `../mc-arbor`). The check also runs the unit tests (inserter rules in a fake world, no server needed); `scripts/unit-test.sh` runs them alone, with the same two variables. On the real server the check proves: the recipes exist; belts of three tiers and the inserter are placed by real use-item-on-block packets; breaking returns the mod items; an item travels a line, a corner and a side-load in the expected time; chest to belt to chest moves 35 items with the total unchanged in motion (three same-tick snapshots) and a named item arriving with its component; a full chest takes nothing; a furnace gives output and takes input and fuel; 689 belts with 165 items circulate for 20+ seconds with the item total constant; a restart reads the records back, and so does a start after a SIGKILL; and with the mod removed the plain game loads the world without a warning.
 
 ## License
 

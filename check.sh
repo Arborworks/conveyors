@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The one-command check for conveyors: builds conveyors.jar against an arbor checkout (composite build), builds
-# arbor's agent, then proves the mod on a real 26.3 server on a fresh temporary world
+# arbor's agent, runs the unit tests (scripts/unit-test.sh), then proves the mod on a real 26.3 server on a fresh temporary world
 # (scripts/run-conveyors-test.sh), deleted afterwards. Also checks the resource pack builds.
 #
 #   JAVA_HOME=<jdk 25> [ARBOR_REPO=<arbor checkout, default ../arbor, else ../mc-arbor>] ./check.sh
@@ -8,7 +8,7 @@
 # Game files are never in this repo: MC_SERVER_JAR (default $ARBOR_DL/jar/server.jar,
 # ARBOR_DL default /root/scratch/arbor-dl). EULA: the server only starts if eula=true is in
 # $ARBOR_EULA_FILE (the maintainer's accepted file, default /root/scratch/arbor-server/eula.txt).
-# ARBOR_SKIP_SERVER=1 stops after the build. ARBOR_PORT (default 25800).
+# ARBOR_SKIP_SERVER=1 stops after the build and the unit tests. ARBOR_PORT (default 25800).
 set -euo pipefail
 cd "$(dirname "$0")"
 : "${JAVA_HOME:?set JAVA_HOME to a JDK 25}"
@@ -28,6 +28,9 @@ step "build conveyors.jar (against $ARBOR_REPO) and the arbor agent"
 (cd "$ARBOR_REPO" && ./gradlew --console=plain -q jars)
 unzip -l build/libs/conveyors.jar | grep -q 'META-INF/services/dev.danielstephenson.arbor.api.ArborMod' \
   || { echo "conveyors.jar has no service file" >&2; exit 1; }
+
+step "unit tests (fake world, no server)"
+JAVA_HOME="$JAVA_HOME" scripts/unit-test.sh
 
 if [ "${ARBOR_SKIP_SERVER:-}" = 1 ]; then
   step "real server skipped (ARBOR_SKIP_SERVER=1)"
