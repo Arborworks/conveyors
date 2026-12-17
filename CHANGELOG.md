@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- One failing belt step or inserter no longer stops the rest of the tick: the failure is counted and logged the first time, then
+  every 1000th.
+
 ## 0.1.0 (2026-12-15)
 
 - First release. Requires Arbor 0.8.0 (virtual blocks); players join with a vanilla client.

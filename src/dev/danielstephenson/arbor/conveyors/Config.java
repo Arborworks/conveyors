@@ -14,7 +14,7 @@ final class Config {
     final boolean keepItemsAlive;
     final boolean dropInCreative;               // creative players get the item back too (off by default, as in vanilla)
     final int statsLogSeconds;                  // 0 = no periodic timing line
-    final int verifyPeriodTicks;                // how often a chunk's records are checked against the world
+    final int verifyPeriodTicks;                // how old a stand-in drop may be to be swapped for the mod item
 
     Config(ModConfig c) {
         speed[0] = number(c, "speed-basic", 1.5);

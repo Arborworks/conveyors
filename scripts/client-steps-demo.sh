@@ -2,7 +2,7 @@
 # lets it run, takes the hero screenshots and the frames of a camera flyover with the real 26.3 client (Xvfb).
 #   ARBOR_HELLO=0 ARBOR_PACK_ZIP=build/conveyors-pack.zip ARBOR_SERVER_MODS=build/libs/conveyors.jar \
 #   ARBOR_CLIENT_STEPS=scripts/client-steps-demo.sh ARBOR_SHOTS=<folder> <arbor>/scripts/run-test-client.sh
-# then scripts/make-demo-video.sh <folder> turns the frames into docs/media/foundry.webm and foundry.gif.
+# then scripts/make-demo-video.sh <folder> turns the frames into docs/media/foundry.webp.
 c() { echo "$*" >&3; }
 DEMO_DIR="$(dirname "${BASH_SOURCE[0]}")"
 source "$DEMO_DIR/demo-foundry.sh"
